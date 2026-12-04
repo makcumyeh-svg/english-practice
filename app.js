@@ -1,4 +1,4 @@
-import { SCENARIOS, ASSESSMENT, customScenario } from './scenarios.js';
+import { SCENARIOS, ASSESSMENT, PRESENTATION, AUDIENCES, presentationScenario, customScenario } from './scenarios.js';
 import * as gemini from './gemini.js';
 import * as speech from './speech.js';
 import * as db from './db.js';
@@ -94,18 +94,33 @@ function renderPractice() {
   $('#btn-assess')?.addEventListener('click', () => startChat(ASSESSMENT));
 
   const groups = {};
-  SCENARIOS.forEach((s) => (groups[s.group] ||= []).push(s));
+  [PRESENTATION, ...SCENARIOS].forEach((s) => (groups[s.group] ||= []).push(s));
   $('#scenario-list').innerHTML = Object.entries(groups).map(([g, list]) => `
     <div class="scn-group"><h3>${esc(g)}</h3><div class="scn-grid">
       ${list.map((s) => {
-        const ch = avatar.characterFor(s.id);
+        const ch = avatar.characterFor(s.presentation ? 'pres-customer' : s.id);
+        const who = s.presentation ? '開始前選擇聽眾：新客戶／原廠／外商主管' : `對象：${ch.name}（${ch.title}）`;
         return `<button class="scn" data-id="${s.id}">
           <div class="scn-av">${avatar.svgFor(ch)}</div>
-          <div><b>${esc(s.name)}</b><span>${esc(s.desc)}</span><span class="scn-who">對象：${esc(ch.name)}（${esc(ch.title)}）</span></div>
+          <div><b>${esc(s.name)}</b><span>${esc(s.desc)}</span><span class="scn-who">${esc(who)}</span></div>
         </button>`;
       }).join('')}
     </div></div>`).join('');
-  $('#scenario-list').querySelectorAll('.scn').forEach((b) => b.addEventListener('click', () => {
+  $('#scenario-list').querySelectorAll('.scn').forEach((b) => b.addEventListener('click', async () => {
+    if (b.dataset.id === PRESENTATION.id) {
+      const mode = await choose('公司簡介報告', '要自己報告，還是先聽 AI 示範一次？', [
+        { value: 'present', label: '🎤 我來報告', sub: '聽眾聽完後提問' },
+        { value: 'demo', label: '👂 聽 AI 示範', sub: '用公司資料示範一次英文簡介' },
+      ]);
+      if (!mode) return;
+      const key = await choose(mode === 'demo' ? 'AI 示範：對誰簡報？' : '選擇聽眾',
+        mode === 'demo' ? '示範稿會依聽眾調整重點。' : 'AI 會從這個角度提問。',
+        Object.entries(AUDIENCES).map(([k, a]) => ({ value: k, label: `${a.label}`, sub: a.desc })));
+      if (!key) return;
+      if (mode === 'demo') startDemo(key);
+      else startChat(presentationScenario(key));
+      return;
+    }
     startChat(SCENARIOS.find((s) => s.id === b.dataset.id));
   }));
 }
@@ -140,20 +155,51 @@ $('#btn-custom').addEventListener('click', () => {
 // ---------- 對話 ----------
 let chat = null; // { scenario, history, startedAt, timer, busy, zhMode }
 
-function startChat(scenario) {
+// 通用選擇視窗：回傳選到的 value，取消回傳 null
+function choose(title, desc, options) {
+  const dlg = $('#choice-dialog');
+  $('#choice-title').textContent = title;
+  $('#choice-desc').textContent = desc;
+  $('#choice-options').innerHTML = options.map((o) =>
+    `<button class="wide choice-opt" data-v="${esc(o.value)}"><b>${esc(o.label)}</b>${o.sub ? `<span class="muted small">　${esc(o.sub)}</span>` : ''}</button>`).join('');
+  dlg.classList.remove('hidden');
+  return new Promise((resolve) => {
+    const done = (v) => { dlg.classList.add('hidden'); dlg.onclick = null; resolve(v); };
+    $('#choice-options').querySelectorAll('.choice-opt').forEach((b) => { b.onclick = () => done(b.dataset.v); });
+    $('#choice-cancel').onclick = () => done(null);
+    dlg.onclick = (e) => { if (e.target === dlg) done(null); };
+  });
+}
+
+async function startChat(scenario) {
   if (!gemini.ready(settings)) { toast('請先輸入 APP 密碼'); $('#login-secret').focus(); return; }
   speech.unlockSpeech();
-  const character = avatar.characterFor(scenario.id);
+  const character = avatar.characterFor(scenario.characterId || scenario.id);
   // 告訴 AI 角色的名字，讓自我介紹和畫面上的人物一致
   const aiScenario = { ...scenario, role: `${scenario.role} Your name is ${character.name} (${character.gender === 'f' ? 'female' : 'male'}).` };
-  chat = { scenario, aiScenario, character, history: [], startedAt: new Date(), busy: false, zhMode: false };
+  // 公司簡介報告：先從 Notion 讀公司資料（讀不到也可以練）
+  if (scenario.presentation && notion.configured(settings)) {
+    toast('讀取公司資料中…', 1500);
+    try {
+      const m = await notion.getMaterial(settings);
+      if (m.text) aiScenario.material = m.text;
+      else toast('Notion 上還沒有「公司簡介（練習用）」頁面，AI 只會根據你的報告提問', 4000);
+    } catch { toast('公司資料讀取失敗，AI 只會根據你的報告提問', 4000); }
+  }
+  chat = {
+    scenario, aiScenario, character, history: [], startedAt: new Date(), busy: false, zhMode: false,
+    phase: scenario.presentation ? 'presenting' : 'chat',
+  };
   current = 'practice'; // 避免 show() 跳出離開確認
   show('chat');
   chat.avatar = avatar.mount($('#avatar-stage'), character);
+  $('#btn-present-done').classList.toggle('hidden', chat.phase !== 'presenting');
+  $('#btn-present-done').disabled = true;
   $('#chat-scenario').textContent = scenario.id === 'custom' ? `自訂：${scenario.desc}` : scenario.name;
   $('#chat-log').innerHTML = '';
   $('#interim').textContent = '';
   setZhMode(false);
+  setDemoUI(false);
   $('#type-form').classList.toggle('hidden', speech.canListen);
   $('#btn-mic').classList.toggle('hidden', !speech.canListen);
   if (!speech.canListen) toast('這個瀏覽器不支援語音辨識，已切換成打字模式', 4000);
@@ -167,10 +213,141 @@ function startChat(scenario) {
 function abandonChat() {
   if (!chat) return;
   clearInterval(chat.timer);
+  if (chat.demo) chat.demo.token++; // 停止示範播放
   speech.stopListening();
   speech.stopSpeaking();
   chat = null;
 }
+
+// ---------- AI 示範公司簡介 ----------
+function setDemoUI(on) {
+  $('#demo-controls').classList.toggle('hidden', !on);
+  $('.chat-controls').classList.toggle('hidden', on);
+  if (on) { $('#type-form').classList.add('hidden'); $('#btn-present-done').classList.add('hidden'); }
+  $('#chat-log').classList.remove('show-zh');
+}
+
+function hashText(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
+async function startDemo(key, regenerate = false) {
+  if (!gemini.ready(settings)) { toast('請先輸入 APP 密碼'); $('#login-secret').focus(); return; }
+  if (!notion.configured(settings)) { toast('需要連上中繼站才能讀取公司資料'); return; }
+  speech.unlockSpeech();
+  const audience = AUDIENCES[key];
+  const character = avatar.characterFor('pres-coach');
+  chat = {
+    demo: { key, token: 0, index: 0, paused: false, data: null },
+    scenario: { name: `公司簡介示範（對${audience.label}）` }, character, history: [], busy: true, startedAt: new Date(),
+  };
+  current = 'practice';
+  show('chat');
+  chat.avatar = avatar.mount($('#avatar-stage'), character);
+  chat.avatar.setState('thinking');
+  $('#chat-scenario').textContent = chat.scenario.name;
+  $('#chat-timer').textContent = '示範模式';
+  $('#chat-log').innerHTML = '<div class="typing">Grace 正在讀公司資料、準備示範稿…（約 10–20 秒）</div>';
+  $('#interim').textContent = '';
+  setDemoUI(true);
+  $('#demo-after').classList.add('hidden');
+  const c = chat;
+  try {
+    const m = await notion.getMaterial(settings);
+    if (!m.text) throw new Error('Notion 上還沒有「公司簡介（練習用）」頁面，請先建立公司資料');
+    const cacheKey = `ep-demo-${key}`;
+    const sig = hashText(m.text + (settings.level || ''));
+    let cached = null;
+    try { cached = JSON.parse(localStorage.getItem(cacheKey) || 'null'); } catch { /* 無快取 */ }
+    let data = !regenerate && cached?.sig === sig ? cached.data : null;
+    if (!data) {
+      data = await gemini.makeDemo(settings, { material: m.text, audienceRole: audience.role, audienceLabel: audience.label, level: settings.level });
+      try { localStorage.setItem(cacheKey, JSON.stringify({ sig, data })); } catch { /* 存不了就算了 */ }
+    }
+    if (chat !== c) return;
+    c.demo.data = data;
+    c.busy = false;
+    renderDemo(data);
+    playDemo(0);
+  } catch (err) {
+    if (chat !== c) return;
+    c.busy = false;
+    c.avatar.setState('idle');
+    $('#chat-log').innerHTML = `<p class="muted">${esc(err.message)}</p>`;
+  }
+}
+
+function renderDemo(data) {
+  const log = $('#chat-log');
+  log.innerHTML = `<div class="phase-sep">— ${esc(data.title || 'Company Introduction')} —</div>` +
+    data.paragraphs.map((p, i) => `
+      <div class="demo-para" data-i="${i}">
+        <div class="sec">${i + 1}. ${esc(p.section_zh)}</div>
+        <div class="bubble">${esc(p.en)}<div class="zh">${esc(p.zh)}</div></div>
+      </div>`).join('') +
+    (data.key_phrases?.length ? `<div class="card" style="margin-top:12px"><h2>💬 可以學的簡報句型</h2><ul class="report-list">${data.key_phrases.map((p, i) => `
+      <li><button class="add-note" data-i="${i}">＋ 筆記本</button><div class="en">${esc(p.en)}</div><div>${esc(p.zh)}</div>
+      ${p.example ? `<div class="muted small"><i>${esc(p.example)}</i></div>` : ''}</li>`).join('')}</ul></div>` : '');
+  // 點段落：從那一段開始播
+  log.querySelectorAll('.demo-para').forEach((el) => el.addEventListener('click', () => playDemo(+el.dataset.i)));
+  log.querySelectorAll('.add-note').forEach((b) => b.addEventListener('click', () => {
+    addNote({ ...data.key_phrases[+b.dataset.i], type: '句型', source: chat?.scenario.name || '公司簡介示範' }, b);
+  }));
+}
+
+async function playDemo(from) {
+  const c = chat;
+  if (!c?.demo?.data) return;
+  const d = c.demo;
+  const token = ++d.token;
+  d.paused = false;
+  $('#demo-pause').textContent = '⏸ 暫停';
+  $('#demo-after').classList.add('hidden');
+  speech.stopSpeaking();
+  for (let i = from; i < d.data.paragraphs.length; i++) {
+    if (chat !== c || d.token !== token) return;
+    d.index = i;
+    document.querySelectorAll('.demo-para').forEach((el) => el.classList.toggle('now', +el.dataset.i === i));
+    document.querySelector(`.demo-para[data-i="${i}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    await sayAI(d.data.paragraphs[i].en);
+    if (d.token !== token) return;
+    await new Promise((r) => setTimeout(r, 500)); // 段落間停頓
+  }
+  if (chat !== c || d.token !== token) return;
+  document.querySelectorAll('.demo-para').forEach((el) => el.classList.remove('now'));
+  c.avatar.setState('idle');
+  $('#demo-after').classList.remove('hidden');
+}
+
+$('#demo-pause').addEventListener('click', () => {
+  const d = chat?.demo;
+  if (!d?.data) return;
+  if (d.paused) { playDemo(d.index); return; }
+  d.paused = true;
+  d.token++;
+  speech.stopSpeaking();
+  chat.avatar.setState('idle');
+  $('#demo-pause').textContent = '▶ 繼續';
+});
+$('#demo-zh').addEventListener('click', () => {
+  const on = $('#chat-log').classList.toggle('show-zh');
+  $('#demo-zh').textContent = on ? '隱藏中文' : '顯示中文';
+});
+$('#demo-regen').addEventListener('click', () => {
+  const key = chat?.demo?.key;
+  if (!key || chat.busy) return;
+  abandonChat();
+  startDemo(key, true);
+});
+$('#demo-replay').addEventListener('click', () => playDemo(0));
+$('#demo-try').addEventListener('click', () => {
+  const key = chat?.demo?.key;
+  if (!key) return;
+  abandonChat();
+  startChat(presentationScenario(key));
+});
 
 // AI 角色開口說話（人物嘴巴同步動）
 async function sayAI(text, rate = settings.rate) {
@@ -246,7 +423,7 @@ async function aiTurn(first = false) {
     typing.remove();
     if (chat !== myChat) return; // 使用者已離開
     // 把糾正和中文求助結果掛到使用者最後一句
-    const lastUser = [...chat.history].reverse().find((m) => m.role === 'user');
+    const lastUser = [...chat.history].reverse().find((m) => m.role === 'user' && !m.hidden);
     if (!first && lastUser) {
       lastUser.corrections = r.corrections || [];
       if (r.help_phrase?.en) lastUser.help = r.help_phrase;
@@ -282,8 +459,30 @@ async function sendUser(text, zh = false) {
   const el = addMessage(m);
   Object.defineProperty(m, 'el', { value: el, enumerable: false }); // 不存進資料庫
   if (zh) setZhMode(false);
+  // 報告階段：AI 只聽不回（中文求助除外）
+  if (chat.phase === 'presenting' && !zh) {
+    $('#btn-present-done').disabled = false;
+    $('#interim').textContent = '繼續按麥克風說下一段，講完按「報告完畢」';
+    chat.avatar?.setState('idle');
+    return;
+  }
   await aiTurn();
 }
+
+// 報告完畢 → 進入提問
+$('#btn-present-done').addEventListener('click', () => {
+  if (!chat || chat.phase !== 'presenting' || chat.busy) return;
+  speech.stopListening();
+  chat.phase = 'qa';
+  $('#btn-present-done').classList.add('hidden');
+  $('#interim').textContent = '';
+  chat.history.push({ role: 'user', text: '[END OF PRESENTATION]', hidden: true });
+  const sep = document.createElement('div');
+  sep.className = 'phase-sep';
+  sep.textContent = '— 報告結束，進入提問 —';
+  $('#chat-log').appendChild(sep);
+  aiTurn();
+});
 
 function setZhMode(on) {
   if (chat) chat.zhMode = on;
@@ -342,7 +541,7 @@ $('#type-form').addEventListener('submit', (e) => {
 
 // 離開對話：讓使用者選「看報告並儲存」「直接離開」「繼續練習」
 function askExit() {
-  const userTurns = chat ? chat.history.filter((m) => m.role === 'user').length : 0;
+  const userTurns = chat ? chat.history.filter((m) => m.role === 'user' && !m.hidden).length : 0;
   const dlg = $('#exit-dialog');
   $('#exit-report').classList.toggle('hidden', userTurns === 0);
   $('#exit-desc').textContent = userTurns === 0
@@ -365,6 +564,8 @@ function askExit() {
 // 從對話畫面要去別的分頁（或按結束）時
 async function exitChat(nextView = 'practice') {
   if (!chat) return;
+  // 示範模式沒有要存的內容，直接離開
+  if (chat.demo) { abandonChat(); current = 'practice'; show(nextView); return; }
   if (chat.busy) { toast('AI 回覆中，請稍等一下再離開'); return; }
   const choice = await askExit();
   if (choice === 'report') return endWithReport();
@@ -386,7 +587,7 @@ async function endWithReport() {
   $('#btn-end').textContent = '產生報告中…';
   const c = chat;
   try {
-    const report = await gemini.makeReport(settings, c.scenario, c.history);
+    const report = await gemini.makeReport(settings, c.aiScenario, c.history);
     const wordStats = await computeWordStats(c.history);
     const endedAt = new Date();
     const session = {
@@ -396,7 +597,7 @@ async function endWithReport() {
       endedAt: endedAt.toISOString(),
       minutes: Math.max(1, Math.round((endedAt - c.startedAt) / 60000)),
       levelBefore: settings.level,
-      history: c.history.map(({ role, text, zh, corrections, help }) => ({ role, text, zh, corrections, help })),
+      history: c.history.map(({ role, text, zh, corrections, help, hidden }) => ({ role, text, zh, corrections, help, hidden })),
       report,
       wordStats,
     };
@@ -438,7 +639,7 @@ function phraseList(list, type, source) {
 function wordsOf(history) {
   const out = [];
   for (const m of history || []) {
-    if (m.role !== 'user' || m.zh) continue;
+    if (m.role !== 'user' || m.zh || m.hidden) continue;
     const found = m.text.toLowerCase().replace(/’/g, "'").match(/[a-z]+(?:'[a-z]+)*/g) || [];
     out.push(...found);
   }
@@ -455,6 +656,17 @@ async function computeWordStats(history) {
   }
   const newWords = unique.filter((w) => !known.has(w));
   return { total: words.length, unique: unique.length, newCount: newWords.length, newWords, words: unique, firstTime: known.size === 0 };
+}
+
+function presentationCard(p) {
+  if (!p) return '';
+  const list = (title, arr) => (arr?.length ? `<h3>${title}</h3><ul>${arr.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
+  return `<div class="card"><h2>🎤 簡報回饋</h2>
+    ${p.structure_zh ? `<h3>結構與流程</h3><p>${esc(p.structure_zh)}</p>` : ''}
+    ${list('漏講的重點', p.missed_points_zh)}
+    ${list('需要確認的內容（和公司資料不一致）', p.inaccuracies_zh)}
+    ${p.qa_feedback_zh ? `<h3>問答表現</h3><p>${esc(p.qa_feedback_zh)}</p>` : ''}
+  </div>`;
 }
 
 function wordStatsCard(w) {
@@ -483,6 +695,7 @@ function renderReport(s, container) {
       <p>${esc(r.summary_zh || '')}</p>
       <div class="muted small">${esc(s.scenario.name)} · ${s.minutes} 分鐘 · ${fmtDate(s.startedAt)}</div>
     </div>
+    ${presentationCard(r.presentation)}
     ${wordStatsCard(s.wordStats)}
     ${r.strengths_zh?.length ? `<div class="card"><h2>👍 做得好</h2><ul>${r.strengths_zh.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
     ${r.corrections?.length ? `<div class="card"><h2>✏️ 需要修正</h2><ul class="report-list">${r.corrections.map((c, i) => `
@@ -616,7 +829,7 @@ async function openSession(id) {
   body.innerHTML = '';
   if (s.notionUrl) body.insertAdjacentHTML('beforeend', `<p><a href="${esc(s.notionUrl)}" target="_blank" rel="noopener">在 Notion 開啟 ↗</a></p>`);
   body.appendChild(report);
-  body.insertAdjacentHTML('beforeend', `<div class="card transcript"><h2>逐字稿</h2>${(s.history || []).map((m) => `
+  body.insertAdjacentHTML('beforeend', `<div class="card transcript"><h2>逐字稿</h2>${(s.history || []).filter((m) => !m.hidden).map((m) => `
     <div class="line"><span class="who">${m.role === 'ai' ? 'AI' : m.zh ? '我（中文）' : '我'}</span>${esc(m.text)}
       ${(m.corrections || []).map((c) => `<div class="fix open">✏️ <del>${esc(c.original)}</del> → <ins>${esc(c.better)}</ins><div class="detail">${esc(c.explanation_zh)}</div></div>`).join('')}
       ${m.help ? `<div class="help-card">💡 <b>${esc(m.help.en)}</b> — ${esc(m.help.zh)}</div>` : ''}

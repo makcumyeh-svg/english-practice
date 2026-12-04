@@ -52,6 +52,18 @@
       <div id="avatar-stage" class="avatar-stage"></div>
       <div id="chat-log" class="chat-log" aria-live="polite"></div>
       <div id="interim" class="interim"></div>
+      <button id="btn-present-done" class="primary wide hidden">✅ 報告完畢，開始提問</button>
+      <div id="demo-controls" class="demo-controls hidden">
+        <div class="row gap demo-row">
+          <button id="demo-pause" class="pill">⏸ 暫停</button>
+          <button id="demo-zh" class="pill">顯示中文</button>
+          <button id="demo-regen" class="pill">重新產生</button>
+        </div>
+        <div id="demo-after" class="row gap demo-row hidden">
+          <button id="demo-try" class="primary">🎤 換我報告（同一聽眾）</button>
+          <button id="demo-replay">從頭再聽</button>
+        </div>
+      </div>
       <div class="chat-controls">
         <button id="btn-help" class="pill" title="用中文說出想表達的意思">中文求助</button>
         <button id="btn-mic" class="mic" aria-label="按一下開始說話">
@@ -160,6 +172,15 @@
       <button id="exit-report" class="primary wide">📋 看報告並儲存紀錄</button>
       <button id="exit-leave" class="wide outline-danger">直接離開（不儲存）</button>
       <button id="exit-cancel" class="wide">繼續練習</button>
+    </div>
+  </div>
+
+  <div id="choice-dialog" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="choice-title">
+    <div class="modal-box">
+      <h2 id="choice-title"></h2>
+      <p id="choice-desc" class="muted small"></p>
+      <div id="choice-options" class="choice-options"></div>
+      <button id="choice-cancel" class="wide">取消</button>
     </div>
   </div>
 

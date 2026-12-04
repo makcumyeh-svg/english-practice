@@ -29,6 +29,39 @@ export const SCENARIOS = [
     role: 'You are an airline check-in agent. The user\'s connecting flight is delayed. Help them with check-in, baggage and rebooking options.' },
 ];
 
+// 公司簡介報告：使用者先做簡報，AI 聽完再提問
+export const PRESENTATION = {
+  id: 'biz-presentation', group: '職場商務', name: '公司簡介報告', desc: '你做公司簡報，聽眾聽完後提問',
+  presentation: true,
+};
+
+export const AUDIENCES = {
+  customer: {
+    label: '新客戶', desc: '電子廠採購／工程主管', characterId: 'pres-customer',
+    role: 'You are a purchasing and engineering manager at an electronics manufacturer, meeting the learner\'s company (an electronic components distributor in Taiwan) for the first time as a potential customer. You care about product lines, technical support, lead times, pricing, stock, quality and why you should work with them instead of your current supplier.',
+  },
+  vendor: {
+    label: '原廠', desc: '想找台灣代理商的原廠', characterId: 'pres-vendor',
+    role: 'You are a VP of sales at a semiconductor / component manufacturer looking for a new distributor in Taiwan. You care about their customer base, market segments, sales and FAE team, design-in capability, logistics, financial strength, track record and potential conflicts with competing lines.',
+  },
+  manager: {
+    label: '外商主管', desc: '總部主管、高階訪客', characterId: 'pres-manager',
+    role: 'You are a senior executive from an overseas headquarters / partner visiting the learner\'s company. You care about strategy, growth, key numbers, competitive position, risks and future plans.',
+  },
+};
+
+export function presentationScenario(key) {
+  const a = AUDIENCES[key];
+  return {
+    ...PRESENTATION,
+    name: `公司簡介報告（對${a.label}）`,
+    characterId: a.characterId,
+    audience: key,
+    role: `${a.role}
+FORMAT: This is a presentation practice. First, greet the learner briefly and invite them to introduce their company (1-2 sentences). The learner will then present across several consecutive messages; you only listen. When you receive the marker [END OF PRESENTATION], thank them in one short sentence and start Q&A: ask ONE question at a time, based on what they said (and the background material if given). Ask about 5 questions in total, including at least one follow-up on a vague answer and one slightly challenging question. After about 5 questions, thank them and say you have no more questions.`,
+  };
+}
+
 // 首次程度評估
 export const ASSESSMENT = {
   id: 'assessment', group: '程度評估', name: '程度評估暖身', desc: '聊 5 輪，讓 AI 判斷你的程度',

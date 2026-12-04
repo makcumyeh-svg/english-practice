@@ -21,6 +21,7 @@ export const ping = (s) => api(s, 'GET', '/ping');
 export const listSessions = (s) => api(s, 'GET', '/sessions');
 export const getSession = (s, notionId) => api(s, 'GET', `/sessions/${notionId}`);
 export const listNotes = (s) => api(s, 'GET', '/notes');
+export const getMaterial = (s) => api(s, 'GET', '/material');
 
 /** 放入佇列並嘗試立即送出 */
 export async function enqueue(settings, item) {

@@ -29,6 +29,9 @@ export default {
         const [a, b] = await Promise.all([n('GET', `/databases/${env.SESSIONS_DB}`), n('GET', `/databases/${env.NOTES_DB}`)]);
         return json({ ok: true, sessionsDb: plain(a.title), notesDb: plain(b.title), gemini: !!env.GEMINI_KEY }, 200, cors);
       }
+      if (parts[0] === 'material' && request.method === 'GET') {
+        return json(await material(n), 200, cors);
+      }
       if (parts[0] === 'gemini' && request.method === 'POST') {
         return gemini(env, parts[1], body, cors);
       }
@@ -59,6 +62,41 @@ async function gemini(env, model, body, cors) {
     body: JSON.stringify(body),
   });
   return new Response(await res.text(), { status: res.status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } });
+}
+
+// ---------- 公司簡介資料（Notion 頁面「公司簡介（練習用）」） ----------
+const MATERIAL_TITLE = '公司簡介（練習用）';
+const TEXT_BLOCKS = ['paragraph', 'heading_1', 'heading_2', 'heading_3', 'bulleted_list_item', 'numbered_list_item',
+  'quote', 'callout', 'toggle', 'to_do'];
+
+async function pageText(n, blockId, depth = 0) {
+  const lines = [];
+  for (const b of await childrenAll(n, blockId)) {
+    let line = '';
+    if (TEXT_BLOCKS.includes(b.type)) {
+      const t = plain(b[b.type].rich_text);
+      const prefix = b.type.startsWith('heading') ? '## ' : b.type.endsWith('list_item') ? '- ' : '';
+      line = t ? prefix + t : '';
+    } else if (b.type === 'table_row') {
+      line = b.table_row.cells.map((c) => plain(c)).join(' | ');
+    }
+    if (line) lines.push('  '.repeat(depth) + line);
+    if (b.has_children && depth < 3 && b.type !== 'child_page' && b.type !== 'child_database') {
+      lines.push(...await pageText(n, b.id, depth + 1));
+    }
+  }
+  return lines;
+}
+
+async function material(n) {
+  const r = await n('POST', '/search', { query: MATERIAL_TITLE, filter: { property: 'object', value: 'page' }, page_size: 10 });
+  const page = r.results.find((p) => {
+    const t = Object.values(p.properties || {}).find((x) => x.type === 'title');
+    return plain(t?.title) === MATERIAL_TITLE;
+  });
+  if (!page) return { found: false, text: '' };
+  const text = (await pageText(n, page.id)).join('\n');
+  return { found: true, text: text.slice(0, 20000) };
 }
 
 // ---------- 共用 ----------
@@ -196,6 +234,14 @@ function sessionBlocks(s) {
     if (w.newCount) blocks.push(para(`🆕 新單字：${w.newWords.join(', ')}`));
   }
   if (r.summary_zh) blocks.push(para(r.summary_zh));
+  const pr = r.presentation;
+  if (pr) {
+    blocks.push(para('🎤 簡報回饋'));
+    if (pr.structure_zh) blocks.push(bullet(`結構：${pr.structure_zh}`));
+    (pr.missed_points_zh || []).forEach((t) => blocks.push(bullet(`漏講：${t}`)));
+    (pr.inaccuracies_zh || []).forEach((t) => blocks.push(bullet(`待確認：${t}`)));
+    if (pr.qa_feedback_zh) blocks.push(bullet(`問答：${pr.qa_feedback_zh}`));
+  }
   if (r.strengths_zh?.length) { blocks.push(para('👍 做得好')); r.strengths_zh.forEach((t) => blocks.push(bullet(t))); }
   if (r.corrections?.length) {
     blocks.push(para('✏️ 需要修正'));
@@ -211,7 +257,7 @@ function sessionBlocks(s) {
   }
   if (r.next_tip_zh) blocks.push(richPara([['下次重點：', true], [r.next_tip_zh]]));
   blocks.push(h2('逐字稿'));
-  (s.history || []).forEach((m) => {
+  (s.history || []).filter((m) => !m.hidden).forEach((m) => {
     const who = m.role === 'ai' ? 'AI' : (m.zh ? '我（中文求助）' : '我');
     blocks.push(richPara([[`${who}：`, true], [m.text]]));
     (m.corrections || []).forEach((c) => blocks.push(bullet(`✏️ ${c.original} → ${c.better}（${c.explanation_zh}）`)));

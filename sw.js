@@ -1,5 +1,5 @@
 // 快取 APP 外殼，讓手機加到主畫面後可快速開啟；AI 與 Notion 請求一律走網路
-const CACHE = 'english-practice-v4';
+const CACHE = 'english-practice-v6';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'gemini.js', 'speech.js', 'db.js', 'avatar.js',
   'notion.js', 'scenarios.js', 'manifest.json', 'icon.svg'];
 

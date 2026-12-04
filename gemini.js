@@ -101,6 +101,14 @@ CORRECTIONS (shown silently on screen)
 - "original" = the learner's exact words, "better" = a natural version, "explanation_zh" = a short explanation in Traditional Chinese (台灣用語).
 - If the sentence is fine, return an empty array. Do not nitpick punctuation.
 
+${scenario.presentation ? `PRESENTATION MODE
+- Messages before [END OF PRESENTATION] are parts of the learner's presentation; you will not be asked to reply to them individually.
+- For the turn that contains [END OF PRESENTATION], "corrections" must be empty (the presentation is evaluated later).
+` : ''}${scenario.material ? `BACKGROUND MATERIAL about the learner's company (you have read it before the meeting; use it to ask informed, specific questions and to probe anything the learner states inaccurately or leaves out; never quote it at length or mention that you were given a document):
+"""
+${scenario.material}
+"""
+` : ''}
 CHINESE HELP
 - If the learner's message starts with [ZH-HELP], they spoke Chinese because they did not know how to say something. Put the best natural English way to say it in "help_phrase" (en = English, zh = their Chinese meaning, example = optional extra example). In "reply", say it briefly like a tutor ("You could say: ... Try saying it.") and then continue the role-play. corrections must be empty for this turn.`;
 }
@@ -129,13 +137,36 @@ export async function nextTurn(settings, scenario, level, history) {
   return callJSON(settings, { system: systemPrompt(scenario, level), contents, schema: TURN_SCHEMA });
 }
 
+const PRESENTATION_SCHEMA = S('OBJECT', {
+  properties: {
+    structure_zh: STR,
+    missed_points_zh: S('ARRAY', { items: STR }),
+    inaccuracies_zh: S('ARRAY', { items: STR }),
+    qa_feedback_zh: STR,
+  },
+  required: ['structure_zh', 'missed_points_zh', 'inaccuracies_zh', 'qa_feedback_zh'],
+});
+
 export async function makeReport(settings, scenario, history) {
   const transcript = history
-    .map((m) => `${m.role === 'ai' ? 'Partner' : 'Learner'}${m.zh ? ' (asked in Chinese)' : ''}: ${m.text}`)
+    .map((m) => (m.hidden ? `--- ${m.text} ---` : `${m.role === 'ai' ? 'Partner' : 'Learner'}${m.zh ? ' (asked in Chinese)' : ''}: ${m.text}`))
     .join('\n');
+  const pres = !!scenario.presentation;
+  const schema = pres
+    ? { ...REPORT_SCHEMA, properties: { ...REPORT_SCHEMA.properties, presentation: PRESENTATION_SCHEMA }, required: [...REPORT_SCHEMA.required, 'presentation'] }
+    : REPORT_SCHEMA;
+  const presInstr = pres ? `
+This session was a COMPANY PRESENTATION followed by Q&A (the presentation is everything the Learner said before "--- [END OF PRESENTATION] ---").
+Also return "presentation" (all in Traditional Chinese):
+- structure_zh: 2-3 sentences on structure and flow (opening, logical order, key messages, closing).
+- missed_points_zh: important points about the company the Learner did not mention${scenario.material ? ' (compare with the background material)' : ' (based on what a typical audience would expect)'}; max 5.
+- inaccuracies_zh: statements that conflict with the background material (numbers, names, facts); empty array if none or if no material.
+- qa_feedback_zh: how well they handled the questions (directness, completeness, confidence).
+In better_expressions, prefer professional presentation phrases (signposting, presenting numbers, handling questions).${scenario.material ? `\n\nBACKGROUND MATERIAL:\n"""\n${scenario.material}\n"""` : ''}` : '';
   return callJSON(settings, {
     temperature: 0.4,
-    system: `You are an experienced English speaking coach for Taiwanese professionals. Evaluate ONLY the Learner's English in the transcript (it came from speech recognition, so ignore punctuation/capitalization and obvious recognition glitches).
+    schema,
+    system: `You are an experienced English speaking coach for Taiwanese professionals. Evaluate ONLY the Learner's English in the transcript (it came from speech recognition, so ignore punctuation/capitalization and obvious recognition glitches).${presInstr}
 Return:
 - cefr: estimated CEFR speaking level.
 - fluency_score: 1-10 overall speaking score.
@@ -147,7 +178,32 @@ Return:
 - next_tip_zh: one concrete thing to focus on next time (Traditional Chinese).
 If the learner said very little, still give a best-effort estimate.`,
     contents: [{ role: 'user', parts: [{ text: `Scenario: ${scenario.name} — ${scenario.desc}\n\nTranscript:\n${transcript}` }] }],
-    schema: REPORT_SCHEMA,
+  });
+}
+
+// 公司簡介示範稿：依公司資料與聽眾，寫一份可以朗讀的英文簡報
+const DEMO_SCHEMA = S('OBJECT', {
+  properties: {
+    title: STR,
+    paragraphs: S('ARRAY', { items: S('OBJECT', { properties: { section_zh: STR, en: STR, zh: STR }, required: ['section_zh', 'en', 'zh'] }) }),
+    key_phrases: S('ARRAY', { items: PHRASE }),
+  },
+  required: ['title', 'paragraphs', 'key_phrases'],
+});
+
+export async function makeDemo(settings, { material, audienceRole, audienceLabel, level }) {
+  return callJSON(settings, {
+    temperature: 0.6,
+    schema: DEMO_SCHEMA,
+    system: `You are an expert business presentation coach. Write a MODEL spoken company introduction that a Taiwanese sales professional at an electronic components distributor could deliver in English to this audience: ${audienceRole}
+Requirements:
+- Use ONLY facts from the background material; never invent numbers, names or claims. If something useful is missing, skip it.
+- Length: about 2-3 minutes spoken (roughly 300-400 words), split into 5-7 paragraphs that follow a clear structure: opening & greeting, company overview, product lines / principals, customers & markets, strengths / why us (tailored to this audience), closing & invitation for questions.
+- Natural spoken style with clear signposting ("Let me start with...", "Moving on to...", "To sum up..."). Language level: around CEFR ${level || 'B2'}, slightly above the learner's level but easy to follow aloud.
+- For each paragraph: section_zh = short Traditional Chinese section name (e.g. 開場、公司概況), en = the English script, zh = a natural Traditional Chinese translation (台灣用語).
+- key_phrases: 6-8 reusable presentation phrases from your script (en, zh meaning, example).
+- title: short English title of the talk.`,
+    contents: [{ role: 'user', parts: [{ text: `Audience: ${audienceLabel}\n\nBACKGROUND MATERIAL:\n"""\n${material}\n"""` }] }],
   });
 }
 

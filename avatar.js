@@ -18,7 +18,11 @@ export const CHARACTERS = {
   'travel-hotel':     { name: 'Olivia',        title: '飯店櫃檯',       gender: 'f', skin: 'deep',  hair: 'bun',   hairColor: 'black',  shirt: '#1f4d5c', bg: '#dff0f3', nameTag: true, blazer: true },
   'travel-restaurant':{ name: 'Lucas',         title: '餐廳服務生',     gender: 'm', skin: 'fair',  hair: 'side',  hairColor: 'brown',  shirt: '#f4f4f4', bg: '#f6ebe0', apron: '#2b2b2b' },
   'travel-airport':   { name: 'Ryan',          title: '航空櫃檯人員',   gender: 'm', skin: 'brown', hair: 'short', hairColor: 'black',  shirt: '#20376b', bg: '#e2e8f6', nameTag: true, tie: '#c9a227' },
-  'assessment':       { name: 'Emma',          title: '英文家教・程度評估', gender: 'f', skin: 'fair', hair: 'wavy', hairColor: 'auburn', shirt: '#3f8f78', bg: '#e1f3ec', earrings: true },
+  'pres-customer':    { name: 'Kevin Lee',     title: '新客戶・採購經理', gender: 'm', skin: 'fair',  hair: 'short', hairColor: 'black',  shirt: '#5a6b7c', bg: '', glasses: true },
+  'pres-vendor':      { name: 'Sophia Wagner', title: '原廠・業務副總',   gender: 'f', skin: 'light', hair: 'bob',   hairColor: 'brown',  shirt: '#7a3b3b', bg: '', blazer: true, earrings: true },
+  'pres-manager':     { name: 'Robert Hayes',  title: '外商主管',         gender: 'm', skin: 'light', hair: 'side',  hairColor: 'gray',   shirt: '#2b2f3a', bg: '', tie: '#8a6d3b' },
+  'pres-coach':       { name: 'Grace',         title: '簡報教練・示範',   gender: 'f', skin: 'fair',  hair: 'long',  hairColor: 'dark',   shirt: '#8a5a3c', bg: '', blazer: true, earrings: true },
+  'assessment':   { name: 'Emma',          title: '英文家教・程度評估', gender: 'f', skin: 'fair', hair: 'wavy', hairColor: 'auburn', shirt: '#3f8f78', bg: '#e1f3ec', earrings: true },
   'custom':           { name: 'Alex',          title: '角色扮演夥伴',   gender: 'm', skin: 'tan',   hair: 'side',  hairColor: 'dark',   shirt: '#455a64', bg: '#e6edf0', glasses: true },
 };
 
