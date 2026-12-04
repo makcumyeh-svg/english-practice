@@ -1,17 +1,28 @@
 // 呼叫 Google Gemini API（金鑰只存在使用者自己的瀏覽器）
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
+// 有填本機金鑰就直接呼叫 Gemini；否則透過中繼站（金鑰存在 Cloudflare）
+export function ready(settings) {
+  return !!(settings.geminiKey || (settings.proxyUrl && settings.appSecret));
+}
+
 async function call(settings, body) {
-  if (!settings.geminiKey) throw new Error('尚未設定 Gemini 金鑰');
+  if (!ready(settings)) throw new Error('尚未登入（請輸入 APP 密碼）');
   const model = (settings.model || 'gemini-2.5-flash').trim();
-  const res = await fetch(`${BASE}/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.geminiKey.trim() },
-    body: JSON.stringify(body),
-  });
+  const res = settings.geminiKey
+    ? await fetch(`${BASE}/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.geminiKey.trim() },
+      body: JSON.stringify(body),
+    })
+    : await fetch(`${settings.proxyUrl.replace(/\/+$/, '')}/gemini/${encodeURIComponent(model)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-App-Secret': settings.appSecret },
+      body: JSON.stringify(body),
+    });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const msg = data?.error?.message || res.statusText;
+    const msg = data?.error?.message || (typeof data?.error === 'string' ? data.error : '') || res.statusText;
     throw new Error(`Gemini 錯誤（${res.status}）：${msg}`);
   }
   const parts = data?.candidates?.[0]?.content?.parts || [];

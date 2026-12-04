@@ -72,27 +72,48 @@ export function onVoicesReady(cb) {
   speechSynthesis.addEventListener?.('voiceschanged', cb);
 }
 
-function pickVoice(voiceURI) {
-  const voices = englishVoices();
-  return voices.find((v) => v.voiceURI === voiceURI)
-    || voices.find((v) => /en-US/i.test(v.lang) && /natural|neural|google|samantha|aria|jenny/i.test(v.name))
-    || voices.find((v) => /en-US/i.test(v.lang))
-    || voices[0];
+// 依聲音名稱猜性別（各平台內建聲音名稱不同，盡量涵蓋常見的）
+const FEMALE = /female|woman|aria|jenny|samantha|ava|emma|michelle|sonia|libby|natasha|zira|susan|karen|moira|tessa|serena|victoria|allison|ana|joanna|kendra|salli|catherine|google us english|google uk english female|hazel|heera|clara|aaliyah|nora|sara/i;
+const MALE = /\bmale\b|\bman\b|guy|davis|andrew|brian|christopher|eric|roger|steffan|daniel|alex|fred|tom\b|aaron|arthur|oliver|george|ryan|james|thomas|mark|david|matthew|justin|joey|liam|google uk english male|rishi|william/i;
+export function voiceGender(v) {
+  if (FEMALE.test(v.name) && !/\bmale\b/i.test(v.name.replace(/female/ig, ''))) return 'f';
+  if (MALE.test(v.name)) return 'm';
+  return '';
 }
 
-export function speak(text, { voiceURI, rate = 0.95 } = {}) {
+function pickVoice(voiceURI, gender) {
+  const voices = englishVoices();
+  const chosen = voices.find((v) => v.voiceURI === voiceURI);
+  if (chosen) return chosen;
+  const pool = gender ? voices.filter((v) => voiceGender(v) === gender) : voices;
+  const good = (list) => list.find((v) => /en-US/i.test(v.lang) && /natural|neural|online|premium|enhanced|google/i.test(v.name))
+    || list.find((v) => /en-US/i.test(v.lang))
+    || list.find((v) => /en-GB/i.test(v.lang))
+    || list[0];
+  return good(pool) || good(voices);
+}
+
+/** 朗讀；voiceURI 有指定就用指定聲音，否則依 gender（'m'/'f'）自動挑 */
+export function speak(text, { voiceURI, rate = 0.95, gender = '' } = {}) {
   return new Promise((resolve) => {
     if (!canSpeak || !text) return resolve();
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    const v = pickVoice(voiceURI);
+    const v = pickVoice(voiceURI, gender);
     if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = 'en-US'; }
     u.rate = rate;
-    u.onend = resolve;
-    u.onerror = resolve;
+    let done = false;
+    const finish = () => { if (!done) { done = true; clearInterval(poll); resolve(); } };
+    u.onend = finish;
+    u.onerror = finish;
     speechSynthesis.speak(u);
-    // 少數瀏覽器不觸發 onend，設保險
-    setTimeout(resolve, Math.max(4000, text.length * 120));
+    // 少數瀏覽器不觸發 onend：改成定時檢查是否還在說
+    let seenSpeaking = false;
+    const startedAt = Date.now();
+    const poll = setInterval(() => {
+      if (speechSynthesis.speaking) seenSpeaking = true;
+      else if (seenSpeaking || Date.now() - startedAt > 3000) finish();
+    }, 300);
   });
 }
 

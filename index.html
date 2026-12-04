@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#2f6fed">
+  <meta name="theme-color" content="#f6efe4">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="英文口說">
   <title>英文口說練習</title>
@@ -21,9 +21,16 @@
   <main>
     <!-- 練習：選情境 -->
     <section id="view-practice" class="view active">
-      <div id="setup-hint" class="card warn hidden">
-        還沒設定 Gemini 金鑰。請先到「設定」貼上金鑰。
-      </div>
+      <form id="login-card" class="card warn hidden" autocomplete="on">
+        <h2>輸入 APP 密碼</h2>
+        <p class="muted small">每台裝置只要輸入一次。可以讓瀏覽器或 iPhone 鑰匙圈記住密碼，下次自動填入。</p>
+        <input type="text" name="username" autocomplete="username" value="english-practice" hidden>
+        <input id="login-secret" type="password" name="password" autocomplete="current-password" placeholder="APP 密碼" required>
+        <div class="row gap" style="margin-top:10px">
+          <button class="primary">登入</button>
+          <span id="login-status" class="muted small"></span>
+        </div>
+      </form>
       <div id="level-card" class="card"></div>
       <div class="card">
         <h2>自訂情境</h2>
@@ -40,8 +47,9 @@
           <div id="chat-scenario" class="chat-scn"></div>
           <div id="chat-timer" class="muted small">00:00</div>
         </div>
-        <button id="btn-end" class="danger small-btn">結束並看報告</button>
+        <button id="btn-end" class="danger small-btn">結束</button>
       </div>
+      <div id="avatar-stage" class="avatar-stage"></div>
       <div id="chat-log" class="chat-log" aria-live="polite"></div>
       <div id="interim" class="interim"></div>
       <div class="chat-controls">
@@ -93,7 +101,8 @@
     <section id="view-settings" class="view">
       <div class="card">
         <h2>Gemini AI</h2>
-        <label>API 金鑰<input id="set-key" type="password" autocomplete="off" placeholder="AIza…"></label>
+        <p class="muted small">金鑰已放在中繼站時，這裡留空即可。</p>
+        <label>API 金鑰（選填）<input id="set-key" type="password" autocomplete="off" placeholder="留空＝使用中繼站的金鑰"></label>
         <label>模型<input id="set-model" placeholder="gemini-2.5-flash"></label>
         <div class="row gap">
           <button id="btn-test-gemini">測試連線</button>
@@ -108,8 +117,8 @@
         <button id="btn-test-voice">試聽</button>
       </div>
       <div class="card">
-        <h2>Notion 同步</h2>
-        <p class="muted small">填入 Cloudflare Worker 網址與你設定的 APP 密碼。設定方式見 README。</p>
+        <h2>中繼站（Notion 同步＋AI）</h2>
+        <p class="muted small">網址已預先填好，通常只需要 APP 密碼。</p>
         <label>中繼站網址<input id="set-proxy" placeholder="https://english-notion.xxx.workers.dev"></label>
         <label>APP 密碼<input id="set-secret" type="password" autocomplete="off"></label>
         <div class="row gap">
@@ -143,6 +152,16 @@
     <button data-view="stats"><span>📈</span>統計</button>
     <button data-view="settings"><span>⚙️</span>設定</button>
   </nav>
+
+  <div id="exit-dialog" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="exit-title">
+    <div class="modal-box">
+      <h2 id="exit-title">要結束這次練習嗎？</h2>
+      <p id="exit-desc" class="muted small"></p>
+      <button id="exit-report" class="primary wide">📋 看報告並儲存紀錄</button>
+      <button id="exit-leave" class="wide outline-danger">直接離開（不儲存）</button>
+      <button id="exit-cancel" class="wide">繼續練習</button>
+    </div>
+  </div>
 
   <div id="toast" class="toast hidden"></div>
   <script type="module" src="app.js"></script>

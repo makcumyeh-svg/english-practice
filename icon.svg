@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#2f6fed"/>
-  <path d="M120 150h220a44 44 0 0 1 44 44v104a44 44 0 0 1-44 44H230l-70 56v-56h-40a44 44 0 0 1-44-44V194a44 44 0 0 1 44-44Z" fill="#fff"/>
-  <text x="230" y="282" font-family="Arial, Helvetica, sans-serif" font-size="110" font-weight="700" fill="#2f6fed" text-anchor="middle">En</text>
-  <circle cx="400" cy="380" r="56" fill="#ffcf4a"/>
-  <rect x="388" y="350" width="24" height="40" rx="12" fill="#2f6fed"/>
-  <path d="M376 382a24 24 0 0 0 48 0" stroke="#2f6fed" stroke-width="7" fill="none" stroke-linecap="round"/>
-  <path d="M400 406v12" stroke="#2f6fed" stroke-width="7" stroke-linecap="round"/>
+  <rect width="512" height="512" rx="112" fill="#f3e3cf"/>
+  <path d="M120 150h220a44 44 0 0 1 44 44v104a44 44 0 0 1-44 44H230l-70 56v-56h-40a44 44 0 0 1-44-44V194a44 44 0 0 1 44-44Z" fill="#a9592c"/>
+  <text x="230" y="282" font-family="Arial, Helvetica, sans-serif" font-size="110" font-weight="700" fill="#fffaf2" text-anchor="middle">En</text>
+  <circle cx="400" cy="380" r="56" fill="#d9a05b"/>
+  <rect x="388" y="350" width="24" height="40" rx="12" fill="#fffaf2"/>
+  <path d="M376 382a24 24 0 0 0 48 0" stroke="#fffaf2" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <path d="M400 406v12" stroke="#fffaf2" stroke-width="7" stroke-linecap="round"/>
 </svg>

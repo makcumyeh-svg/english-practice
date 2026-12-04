@@ -1,37 +1,44 @@
+/* 米色溫暖風 */
 :root {
-  --bg: #f4f6fb;
-  --card: #ffffff;
-  --text: #1c2333;
-  --muted: #6b7489;
-  --line: #e3e7f0;
-  --primary: #2f6fed;
-  --primary-soft: #e6eeff;
-  --danger: #d64545;
-  --warn-bg: #fff4dc;
-  --ok: #1f9d63;
-  --me: #2f6fed;
-  --me-text: #ffffff;
-  --ai: #ffffff;
-  --fix-bg: #fff6e5;
-  --fix-line: #f0b44c;
-  --shadow: 0 1px 3px rgba(20, 30, 60, .08);
+  --bg: #f6efe4;
+  --card: #fffaf2;
+  --text: #3d3128;
+  --muted: #8b7b6a;
+  --line: #eadccb;
+  --primary: #a9592c;
+  --primary-soft: #f5e2d0;
+  --accent: #d9a05b;
+  --danger: #c2483d;
+  --warn-bg: #fbebd4;
+  --ok: #5f8a4a;
+  --me: #a9592c;
+  --me-text: #fffaf2;
+  --ai: #fffaf2;
+  --fix-bg: #fdf1dc;
+  --fix-line: #e0a64e;
+  --mic-glow: rgba(169, 89, 44, .32);
+  --toast: #4a3a2e;
+  --shadow: 0 2px 6px rgba(120, 85, 50, .10);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #11151d;
-    --card: #1b2130;
-    --text: #e6e9f0;
-    --muted: #97a0b3;
-    --line: #2b3346;
-    --primary: #5b8cff;
-    --primary-soft: #22304f;
-    --danger: #ef6b6b;
-    --warn-bg: #3a2f17;
-    --ok: #3fc78a;
-    --me: #3a63c9;
-    --ai: #222a3b;
-    --fix-bg: #332914;
-    --fix-line: #b98a2e;
+    --bg: #1e1915;
+    --card: #2a231d;
+    --text: #f1e6d8;
+    --muted: #b5a491;
+    --line: #3e342b;
+    --primary: #e09a63;
+    --primary-soft: #3e2d21;
+    --accent: #d9a05b;
+    --danger: #e57367;
+    --warn-bg: #3b2f1e;
+    --ok: #8fbf73;
+    --me: #a9592c;
+    --ai: #2f2720;
+    --fix-bg: #3a2e1d;
+    --fix-line: #c08a3c;
+    --mic-glow: rgba(224, 154, 99, .30);
+    --toast: #4a3a2e;
     --shadow: none;
   }
 }
@@ -40,7 +47,8 @@ html, body { margin: 0; height: 100%; }
 body {
   background: var(--bg);
   color: var(--text);
-  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  letter-spacing: .01em;
   display: flex;
   flex-direction: column;
 }
@@ -72,7 +80,7 @@ button, .btn-like {
   border-radius: 10px; padding: 8px 14px; cursor: pointer; display: inline-block;
 }
 button:disabled { opacity: .5; cursor: default; }
-button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+button.primary { background: var(--me); border-color: var(--me); color: #fffaf2; }
 button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 button.link { border: 0; background: none; color: var(--primary); padding: 4px 0; margin-bottom: 8px; }
 button.wide { width: 100%; padding: 12px; }
@@ -100,6 +108,61 @@ label.check input { width: auto; margin: 0; }
 .level-badge {
   display: inline-block; padding: 2px 10px; border-radius: 99px;
   background: var(--primary-soft); color: var(--primary); font-weight: 700;
+}
+
+/* 情境卡片上的人物 */
+.scn { display: flex; gap: 10px; align-items: center; }
+.scn-av { width: 52px; height: 52px; flex: none; }
+.scn-av svg { width: 100%; height: 100%; display: block; }
+.scn .scn-who { display: block; margin-top: 3px; font-size: 12px; color: var(--primary); }
+
+/* 對話中的人物 */
+.avatar-stage {
+  display: flex; align-items: center; justify-content: center; gap: 16px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  padding: 10px 14px; margin-bottom: 6px; box-shadow: var(--shadow);
+}
+.avatar-wrap { position: relative; width: 132px; height: 132px; flex: none; }
+@media (min-width: 700px) { .avatar-wrap { width: 170px; height: 170px; } }
+@media (max-height: 640px) { .avatar-wrap { width: 92px; height: 92px; } }
+.avatar-svg { width: 100%; height: 100%; display: block; border-radius: 50%; }
+.avatar-info { min-width: 0; }
+.avatar-name { font-weight: 800; font-size: 18px; }
+.avatar-title { color: var(--muted); font-size: 13px; }
+.avatar-status { margin-top: 6px; font-size: 13px; color: var(--primary); min-height: 18px; }
+.av-head, .av-eye, .av-eyes, .av-brows { transform-box: view-box; }
+/* 呼吸感 */
+.avatar-wrap .av-head { transform-origin: 100px 150px; animation: breathe 4.5s ease-in-out infinite; }
+@keyframes breathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(1.5px); } }
+/* 眨眼 */
+.av-eye { transform-box: fill-box; transform-origin: center; animation: blink 4.2s infinite; }
+@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+/* 聆聽：側頭、點頭 */
+.avatar-wrap.listening .av-head { animation: listen 2.4s ease-in-out infinite; }
+@keyframes listen { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(-4deg) translateY(2px); } }
+.avatar-wrap.listening .av-brows { transform: translateY(-2px); }
+/* 思考：眼睛往上看 */
+.avatar-wrap.thinking .av-eyes { transform: translate(3px, -4px); transition: transform .3s; }
+.avatar-wrap.thinking .av-head { animation: think 3s ease-in-out infinite; }
+@keyframes think { 0%,100% { transform: rotate(2deg); } 50% { transform: rotate(3deg); } }
+/* 說話：頭輕微晃動 */
+.avatar-wrap.speaking .av-head { animation: talk 1.6s ease-in-out infinite; }
+@keyframes talk { 0%,100% { transform: rotate(0); } 30% { transform: rotate(1.5deg) translateY(-1px); } 70% { transform: rotate(-1.2deg); } }
+.av-smile { transition: opacity .15s; }
+/* 說話時的聲波 */
+.avatar-waves { position: absolute; right: -6px; top: 42%; display: flex; gap: 3px; align-items: center; opacity: 0; transition: opacity .2s; }
+.avatar-waves span { width: 4px; height: 10px; border-radius: 2px; background: var(--primary); animation: wave 0.9s ease-in-out infinite; }
+.avatar-waves span:nth-child(2) { animation-delay: .15s; }
+.avatar-waves span:nth-child(3) { animation-delay: .3s; }
+@keyframes wave { 0%,100% { transform: scaleY(.5); } 50% { transform: scaleY(1.6); } }
+.avatar-wrap.speaking .avatar-waves { opacity: 1; }
+.avatar-wrap.listening::after {
+  content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid var(--danger);
+  animation: pulse-ring 1.4s infinite; pointer-events: none;
+}
+@keyframes pulse-ring { 0% { opacity: .9; transform: scale(.96); } 100% { opacity: 0; transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) {
+  .avatar-wrap .av-head, .av-eye, .avatar-waves span { animation: none !important; }
 }
 
 /* 對話 */
@@ -134,13 +197,13 @@ main:has(#view-chat.active) { padding-bottom: 68px; overflow: hidden; }
 .pill { border-radius: 99px; font-size: 14px; }
 .pill.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
 .mic {
-  width: 72px; height: 72px; border-radius: 50%; background: var(--primary); color: #fff; border: 0;
-  display: grid; place-items: center; box-shadow: 0 4px 14px rgba(47, 111, 237, .35);
+  width: 72px; height: 72px; border-radius: 50%; background: var(--me); color: #fffaf2; border: 0;
+  display: grid; place-items: center; box-shadow: 0 4px 14px var(--mic-glow);
 }
 .mic.listening { background: var(--danger); animation: pulse 1.2s infinite; }
-.mic.zh { background: #e08a1e; }
+.mic.zh { background: #c98a2e; }
 .mic.busy { opacity: .55; }
-@keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(214,69,69,.45); } 50% { box-shadow: 0 0 0 14px rgba(214,69,69,0); } }
+@keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(194,72,61,.45); } 50% { box-shadow: 0 0 0 14px rgba(194,72,61,0); } }
 .type-form { display: flex; gap: 8px; margin-top: 6px; }
 .type-form button { white-space: nowrap; }
 .chat-log { min-height: 120px; }
@@ -170,12 +233,33 @@ main:has(#view-chat.active) { padding-bottom: 68px; overflow: hidden; }
 
 /* 統計 */
 .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
-@media (min-width: 560px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 560px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
 .tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
 .tile .v { font-size: 26px; font-weight: 800; }
 .tile .k { font-size: 13px; color: var(--muted); }
+.tiles.tiles-3 { grid-template-columns: repeat(3, 1fr); margin-bottom: 10px; }
+.tiles-3 .tile { background: var(--bg); padding: 10px; text-align: center; }
+.tiles-3 .tile .v { font-size: 24px; }
+.tile .v.new { color: var(--primary); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { background: var(--primary-soft); color: var(--text); border-radius: 99px; padding: 2px 10px; font-size: 14px; }
 .chart svg { width: 100%; height: auto; display: block; }
 .chart text { fill: var(--muted); font-size: 11px; }
+
+/* 離開對話的選項視窗 */
+.modal {
+  position: fixed; inset: 0; z-index: 20; background: rgba(60, 40, 25, .40);
+  display: flex; align-items: flex-end; justify-content: center; padding: 16px;
+}
+@media (min-width: 560px) { .modal { align-items: center; } }
+.modal-box {
+  background: var(--card); color: var(--text); border-radius: 18px; padding: 18px 16px 14px;
+  width: 100%; max-width: 380px; box-shadow: 0 10px 40px rgba(0,0,0,.25);
+  display: flex; flex-direction: column; gap: 10px; margin-bottom: env(safe-area-inset-bottom);
+}
+.modal-box h2 { margin: 0; font-size: 18px; }
+.modal-box p { margin: 0 0 4px; }
+button.outline-danger { color: var(--danger); border-color: var(--danger); background: var(--card); }
 
 /* 分頁列 */
 .tabbar {
@@ -189,6 +273,6 @@ main:has(#view-chat.active) { padding-bottom: 68px; overflow: hidden; }
 .tabbar button span { font-size: 20px; line-height: 1.1; }
 .tabbar button.active { color: var(--primary); font-weight: 700; }
 .toast {
-  position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: #222b3d; color: #fff;
+  position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--toast); color: #fffaf2;
   padding: 9px 16px; border-radius: 10px; font-size: 14px; z-index: 10; max-width: 90vw; text-align: center;
 }

@@ -3,6 +3,7 @@ import * as gemini from './gemini.js';
 import * as speech from './speech.js';
 import * as db from './db.js';
 import * as notion from './notion.js';
+import * as avatar from './avatar.js';
 
 // ---------- 小工具 ----------
 const $ = (sel) => document.querySelector(sel);
@@ -23,9 +24,13 @@ function toast(msg, ms = 2600) {
 
 // ---------- 設定（存在本機瀏覽器） ----------
 const SETTINGS_KEY = 'ep-settings';
-const defaults = { geminiKey: '', model: 'gemini-2.5-flash', voiceURI: '', rate: 0.95, autoSend: true, proxyUrl: '', appSecret: '', level: '' };
+const DEFAULT_PROXY = 'https://english-notion.makcum-yeh.workers.dev';
+const defaults = { geminiKey: '', model: 'gemini-2.5-flash', voiceURI: '', rate: 0.95, autoSend: true, proxyUrl: DEFAULT_PROXY, appSecret: '', level: '' };
 function loadSettings() {
-  try { return { ...defaults, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; } catch { return { ...defaults }; }
+  let s;
+  try { s = { ...defaults, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; } catch { s = { ...defaults }; }
+  if (!s.proxyUrl) s.proxyUrl = DEFAULT_PROXY;
+  return s;
 }
 let settings = loadSettings();
 function saveSettings() {
@@ -37,8 +42,8 @@ const TITLES = { practice: '練習', chat: '對話中', report: '練習報告', 
 let current = 'practice';
 function show(view) {
   if (current === 'chat' && view !== 'chat' && chat) {
-    if (!confirm('要離開目前的對話嗎？（尚未產生報告的內容不會保存）')) return;
-    abandonChat();
+    exitChat(view); // 先問要看報告還是直接離開
+    return;
   }
   current = view;
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
@@ -79,7 +84,7 @@ window.addEventListener('online', syncNow);
 
 // ---------- 練習首頁 ----------
 function renderPractice() {
-  $('#setup-hint').classList.toggle('hidden', !!settings.geminiKey);
+  $('#login-card').classList.toggle('hidden', gemini.ready(settings));
   const lv = settings.level;
   $('#level-card').innerHTML = lv
     ? `<div class="row gap"><span>目前程度</span><span class="level-badge">${esc(lv)}</span>
@@ -92,12 +97,40 @@ function renderPractice() {
   SCENARIOS.forEach((s) => (groups[s.group] ||= []).push(s));
   $('#scenario-list').innerHTML = Object.entries(groups).map(([g, list]) => `
     <div class="scn-group"><h3>${esc(g)}</h3><div class="scn-grid">
-      ${list.map((s) => `<button class="scn" data-id="${s.id}"><b>${esc(s.name)}</b><span>${esc(s.desc)}</span></button>`).join('')}
+      ${list.map((s) => {
+        const ch = avatar.characterFor(s.id);
+        return `<button class="scn" data-id="${s.id}">
+          <div class="scn-av">${avatar.svgFor(ch)}</div>
+          <div><b>${esc(s.name)}</b><span>${esc(s.desc)}</span><span class="scn-who">對象：${esc(ch.name)}（${esc(ch.title)}）</span></div>
+        </button>`;
+      }).join('')}
     </div></div>`).join('');
   $('#scenario-list').querySelectorAll('.scn').forEach((b) => b.addEventListener('click', () => {
     startChat(SCENARIOS.find((s) => s.id === b.dataset.id));
   }));
 }
+$('#login-card').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const secret = $('#login-secret').value.trim();
+  const st = $('#login-status');
+  st.textContent = '確認中…';
+  try {
+    const r = await notion.ping({ ...settings, appSecret: secret });
+    if (!r.gemini && !settings.geminiKey) {
+      st.textContent = '密碼正確，但中繼站還沒設定 GEMINI_KEY';
+      return;
+    }
+    settings.appSecret = secret;
+    saveSettings();
+    st.textContent = '';
+    toast('登入成功');
+    renderPractice();
+    syncNow();
+  } catch (err) {
+    st.textContent = `❌ ${err.message}`;
+  }
+});
+
 $('#btn-custom').addEventListener('click', () => {
   const text = $('#custom-scenario').value.trim();
   if (!text) return toast('請先描述情境');
@@ -108,11 +141,15 @@ $('#btn-custom').addEventListener('click', () => {
 let chat = null; // { scenario, history, startedAt, timer, busy, zhMode }
 
 function startChat(scenario) {
-  if (!settings.geminiKey) { toast('請先到設定貼上 Gemini 金鑰'); return show('settings'); }
+  if (!gemini.ready(settings)) { toast('請先輸入 APP 密碼'); $('#login-secret').focus(); return; }
   speech.unlockSpeech();
-  chat = { scenario, history: [], startedAt: new Date(), busy: false, zhMode: false };
+  const character = avatar.characterFor(scenario.id);
+  // 告訴 AI 角色的名字，讓自我介紹和畫面上的人物一致
+  const aiScenario = { ...scenario, role: `${scenario.role} Your name is ${character.name} (${character.gender === 'f' ? 'female' : 'male'}).` };
+  chat = { scenario, aiScenario, character, history: [], startedAt: new Date(), busy: false, zhMode: false };
   current = 'practice'; // 避免 show() 跳出離開確認
   show('chat');
+  chat.avatar = avatar.mount($('#avatar-stage'), character);
   $('#chat-scenario').textContent = scenario.id === 'custom' ? `自訂：${scenario.desc}` : scenario.name;
   $('#chat-log').innerHTML = '';
   $('#interim').textContent = '';
@@ -135,6 +172,15 @@ function abandonChat() {
   chat = null;
 }
 
+// AI 角色開口說話（人物嘴巴同步動）
+async function sayAI(text, rate = settings.rate) {
+  const c = chat;
+  if (!c) return speech.speak(text, { voiceURI: settings.voiceURI, rate });
+  c.avatar?.setState('speaking');
+  await speech.speak(text, { voiceURI: settings.voiceURI, rate, gender: c.character.gender });
+  if (chat === c && !speech.isListening()) c.avatar?.setState(c.busy ? 'thinking' : 'idle');
+}
+
 function setBusy(b) {
   chat && (chat.busy = b);
   $('#btn-mic').classList.toggle('busy', b);
@@ -150,8 +196,8 @@ function addMessage(m) {
     const tools = document.createElement('div');
     tools.className = 'tools';
     tools.innerHTML = '<button data-a="play">🔊 再聽一次</button><button data-a="slow">🐢 慢速</button>';
-    tools.querySelector('[data-a=play]').onclick = () => speech.speak(m.text, { voiceURI: settings.voiceURI, rate: settings.rate });
-    tools.querySelector('[data-a=slow]').onclick = () => speech.speak(m.text, { voiceURI: settings.voiceURI, rate: Math.max(0.6, settings.rate - 0.25) });
+    tools.querySelector('[data-a=play]').onclick = () => sayAI(m.text);
+    tools.querySelector('[data-a=slow]').onclick = () => sayAI(m.text, Math.max(0.6, settings.rate - 0.25));
     el.appendChild(tools);
   }
   log.appendChild(el);
@@ -187,15 +233,16 @@ function attachHelp(el, help) {
 async function aiTurn(first = false) {
   if (!chat) return;
   setBusy(true);
+  chat.avatar?.setState('thinking');
   const typing = document.createElement('div');
   typing.className = 'typing';
-  typing.textContent = 'AI 正在想…';
+  typing.textContent = `${chat.character.name} 正在想…`;
   $('#chat-log').appendChild(typing);
   try {
     const myChat = chat;
     const r = first
-      ? await gemini.startTurn(settings, chat.scenario, settings.level)
-      : await gemini.nextTurn(settings, chat.scenario, settings.level, chat.history);
+      ? await gemini.startTurn(settings, chat.aiScenario, settings.level)
+      : await gemini.nextTurn(settings, chat.aiScenario, settings.level, chat.history);
     typing.remove();
     if (chat !== myChat) return; // 使用者已離開
     // 把糾正和中文求助結果掛到使用者最後一句
@@ -212,10 +259,11 @@ async function aiTurn(first = false) {
     chat.history.push(msg);
     addMessage(msg);
     setBusy(false);
-    await speech.speak(r.reply, { voiceURI: settings.voiceURI, rate: settings.rate });
+    await sayAI(r.reply);
   } catch (err) {
     typing.remove();
     setBusy(false);
+    chat?.avatar?.setState('idle');
     toast(err.message, 5000);
     if (first) {
       const retry = document.createElement('button');
@@ -259,6 +307,7 @@ $('#btn-mic').addEventListener('click', async () => {
   const zh = chat.zhMode;
   const mic = $('#btn-mic');
   mic.classList.add('listening');
+  chat.avatar?.setState('listening');
   $('#interim').textContent = zh ? '（請說中文）' : 'Listening…';
   try {
     pendingText = await speech.listen(zh ? 'zh-TW' : 'en-US', (t) => { $('#interim').textContent = t; });
@@ -267,6 +316,7 @@ $('#btn-mic').addEventListener('click', async () => {
     pendingText = '';
   }
   mic.classList.remove('listening');
+  chat?.avatar?.setState('idle');
   if (!pendingText) { $('#interim').textContent = '沒聽到聲音，再按一次麥克風試試'; return; }
   $('#interim').textContent = '';
   if (settings.autoSend) {
@@ -290,20 +340,54 @@ $('#type-form').addEventListener('submit', (e) => {
   sendUser(v, chat?.zhMode);
 });
 
-$('#btn-end').addEventListener('click', async () => {
+// 離開對話：讓使用者選「看報告並儲存」「直接離開」「繼續練習」
+function askExit() {
+  const userTurns = chat ? chat.history.filter((m) => m.role === 'user').length : 0;
+  const dlg = $('#exit-dialog');
+  $('#exit-report').classList.toggle('hidden', userTurns === 0);
+  $('#exit-desc').textContent = userTurns === 0
+    ? '你還沒有說話，沒有內容可以產生報告。'
+    : `已對話 ${userTurns} 輪。看報告會產生 AI 回饋並存到紀錄${notion.configured(settings) ? '與 Notion' : ''}；直接離開則不保存這次對話。`;
+  dlg.classList.remove('hidden');
+  return new Promise((resolve) => {
+    const done = (choice) => {
+      dlg.classList.add('hidden');
+      dlg.onclick = null;
+      resolve(choice);
+    };
+    $('#exit-report').onclick = () => done('report');
+    $('#exit-leave').onclick = () => done('leave');
+    $('#exit-cancel').onclick = () => done('cancel');
+    dlg.onclick = (e) => { if (e.target === dlg) done('cancel'); };
+  });
+}
+
+// 從對話畫面要去別的分頁（或按結束）時
+async function exitChat(nextView = 'practice') {
   if (!chat) return;
-  const userTurns = chat.history.filter((m) => m.role === 'user').length;
-  if (userTurns === 0) {
-    if (confirm('還沒有說話，要直接離開嗎？')) { abandonChat(); current = 'practice'; show('practice'); }
-    return;
+  if (chat.busy) { toast('AI 回覆中，請稍等一下再離開'); return; }
+  const choice = await askExit();
+  if (choice === 'report') return endWithReport();
+  if (choice === 'leave') {
+    abandonChat();
+    current = 'practice';
+    show(nextView);
   }
+}
+
+$('#btn-end').addEventListener('click', () => exitChat('practice'));
+
+async function endWithReport() {
+  if (!chat) return;
   speech.stopListening();
   speech.stopSpeaking();
+  chat.avatar?.setState('thinking');
   setBusy(true);
   $('#btn-end').textContent = '產生報告中…';
   const c = chat;
   try {
     const report = await gemini.makeReport(settings, c.scenario, c.history);
+    const wordStats = await computeWordStats(c.history);
     const endedAt = new Date();
     const session = {
       id: db.uid(),
@@ -314,6 +398,7 @@ $('#btn-end').addEventListener('click', async () => {
       levelBefore: settings.level,
       history: c.history.map(({ role, text, zh, corrections, help }) => ({ role, text, zh, corrections, help })),
       report,
+      wordStats,
     };
     await db.put('sessions', session);
     clearInterval(c.timer);
@@ -331,10 +416,11 @@ $('#btn-end').addEventListener('click', async () => {
   } catch (err) {
     toast(`${err.message}（對話仍保留，可再按一次結束）`, 5000);
     setBusy(false);
+    c.avatar?.setState('idle');
   } finally {
-    $('#btn-end').textContent = '結束並看報告';
+    $('#btn-end').textContent = '結束';
   }
-});
+}
 
 $('#btn-report-done').addEventListener('click', () => show('practice'));
 
@@ -345,6 +431,44 @@ function phraseList(list, type, source) {
     <li><button class="add-note" data-type="${type}" data-i="${i}">＋ 筆記本</button>
       <div class="en">${esc(p.en)}</div><div>${esc(p.zh)}</div>
       ${p.example ? `<div class="muted small"><i>${esc(p.example)}</i></div>` : ''}</li>`).join('')}</ul>`;
+}
+
+// ---------- 單字統計 ----------
+// 只算使用者自己說的英文（中文求助不算）
+function wordsOf(history) {
+  const out = [];
+  for (const m of history || []) {
+    if (m.role !== 'user' || m.zh) continue;
+    const found = m.text.toLowerCase().replace(/’/g, "'").match(/[a-z]+(?:'[a-z]+)*/g) || [];
+    out.push(...found);
+  }
+  return out;
+}
+
+// total：總字數；unique：不同單字數；newWords：以前練習從沒說過的單字
+async function computeWordStats(history) {
+  const words = wordsOf(history);
+  const unique = [...new Set(words)];
+  const known = new Set();
+  for (const s of await db.getAll('sessions')) {
+    (s.wordStats?.words || wordsOf(s.history)).forEach((w) => known.add(w));
+  }
+  const newWords = unique.filter((w) => !known.has(w));
+  return { total: words.length, unique: unique.length, newCount: newWords.length, newWords, words: unique, firstTime: known.size === 0 };
+}
+
+function wordStatsCard(w) {
+  if (!w) return '';
+  const label = w.firstTime ? '第一次練習，全部都算新單字' : '以前的練習從沒說過的單字';
+  return `<div class="card"><h2>🔤 單字統計</h2>
+    <div class="tiles tiles-3">
+      <div class="tile"><div class="v">${w.total}</div><div class="k">總共說了幾個字</div></div>
+      <div class="tile"><div class="v">${w.unique}</div><div class="k">用了幾個不同單字</div></div>
+      <div class="tile"><div class="v new">${w.newCount}</div><div class="k">新單字</div></div>
+    </div>
+    ${w.newCount ? `<div class="muted small" style="margin-bottom:6px">新單字（${label}）：</div>
+      <div class="chips">${w.newWords.slice(0, 60).map((x) => `<span class="chip">${esc(x)}</span>`).join('')}${w.newCount > 60 ? `<span class="muted small">…等 ${w.newCount} 個</span>` : ''}</div>` : '<div class="muted small">這次沒有用到新單字，下次試著換個說法吧！</div>'}
+  </div>`;
 }
 
 function renderReport(s, container) {
@@ -359,6 +483,7 @@ function renderReport(s, container) {
       <p>${esc(r.summary_zh || '')}</p>
       <div class="muted small">${esc(s.scenario.name)} · ${s.minutes} 分鐘 · ${fmtDate(s.startedAt)}</div>
     </div>
+    ${wordStatsCard(s.wordStats)}
     ${r.strengths_zh?.length ? `<div class="card"><h2>👍 做得好</h2><ul>${r.strengths_zh.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
     ${r.corrections?.length ? `<div class="card"><h2>✏️ 需要修正</h2><ul class="report-list">${r.corrections.map((c, i) => `
       <li><button class="add-note" data-type="fix" data-i="${i}">＋ 筆記本</button>
@@ -543,12 +668,20 @@ async function renderStats() {
   }
   const scores = list.filter((s) => typeof s.report?.fluency_score === 'number').slice(-5);
   const avg = scores.length ? (scores.reduce((a, s) => a + s.report.fluency_score, 0) / scores.length).toFixed(1) : '-';
+  // 單字量：所有練習說過的不同單字、平均每次說的字數
+  const vocab = new Set();
+  const withWords = list.filter((s) => s.wordStats || s.history);
+  withWords.forEach((s) => (s.wordStats?.words || wordsOf(s.history)).forEach((w) => vocab.add(w)));
+  const avgWords = withWords.length
+    ? Math.round(withWords.reduce((a, s) => a + (s.wordStats?.total ?? wordsOf(s.history).length), 0) / withWords.length) : '-';
   $('#stats-body').innerHTML = `
     <div class="tiles">
       <div class="tile"><div class="v">${list.length}</div><div class="k">練習次數</div></div>
       <div class="tile"><div class="v">${totalMin}</div><div class="k">總分鐘數</div></div>
       <div class="tile"><div class="v">${streak}</div><div class="k">連續天數</div></div>
       <div class="tile"><div class="v">${avg}</div><div class="k">近 5 次平均分</div></div>
+      <div class="tile"><div class="v">${vocab.size}</div><div class="k">累積用過的單字</div></div>
+      <div class="tile"><div class="v">${avgWords}</div><div class="k">平均每次說的字數</div></div>
     </div>
     <div class="card chart"><h2>近 14 天練習分鐘</h2>${barSvg}</div>
     <div class="card chart"><h2>程度變化</h2>${lvSvg}</div>`;
@@ -569,7 +702,7 @@ function renderSettings() {
 function fillVoices() {
   const sel = $('#set-voice');
   const voices = speech.englishVoices();
-  sel.innerHTML = '<option value="">自動選擇</option>' +
+  sel.innerHTML = '<option value="">自動（依角色配男聲／女聲）</option>' +
     voices.map((v) => `<option value="${esc(v.voiceURI)}">${esc(v.name)}（${esc(v.lang)}）</option>`).join('');
   sel.value = settings.voiceURI;
 }

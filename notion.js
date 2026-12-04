@@ -95,6 +95,7 @@ export async function pull(settings) {
         scenario: { name: r.scenario, group: r.group },
         report: { cefr: r.level, fluency_score: r.score },
         mistakes: r.mistakes,
+        wordStats: r.words != null ? { total: r.words, unique: r.uniqueWords, newCount: r.newWords } : undefined,
       });
     }
   }

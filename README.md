@@ -42,6 +42,10 @@ Gemini Flash 有免費額度，個人練習通常夠用。
 | 程度 | 選擇（Select） |
 | 分數 | 數字 |
 | 錯誤數 | 數字 |
+| 總字數 | 數字 |
+| 不同單字 | 數字 |
+| 新單字數 | 數字 |
+| 新單字 | 文字 |
 | 本機ID | 文字 |
 
 **英文筆記本**
@@ -86,6 +90,7 @@ Notion 不允許網頁直接寫入，所以需要這個小中繼站。
 | `SESSIONS_DB` | Text | 「英文練習紀錄」資料庫 ID |
 | `NOTES_DB` | Text | 「英文筆記本」資料庫 ID |
 | `APP_SECRET` | Secret | 自己想一組長一點的密碼 |
+| `GEMINI_KEY` | Secret | 步驟 1 的 Gemini 金鑰（設了之後每台裝置只要輸入 APP 密碼） |
 | `ALLOWED_ORIGIN` | Text（選填） | 你的 APP 網址，例如 `https://你的帳號.github.io` |
 
 5. 記下 Worker 網址，例如 `https://english-notion.你的帳號.workers.dev`。
@@ -106,10 +111,9 @@ Notion 不允許網頁直接寫入，所以需要這個小中繼站。
 ## 步驟 5：開始使用
 
 1. 用手機或電腦打開 APP 網址。
-2. 「設定」頁：
-   - 貼上 Gemini 金鑰 → 「測試連線」
-   - 填 Worker 網址和 `APP_SECRET` 密碼 → 「測試連線」
-   - 選喜歡的 AI 聲音和語速 → 「儲存設定」
+2. 練習頁上方輸入 **APP 密碼**（`APP_SECRET`）→ 登入。每台裝置只要一次，可讓瀏覽器／iPhone 鑰匙圈記住密碼。
+   - 中繼站網址已寫在程式裡；Gemini 金鑰放在 Cloudflare 的 `GEMINI_KEY`，裝置上不用填。
+   - 想調整聲音、語速，到「設定」頁。
 3. 第一次會請你做「程度評估」，聊 5 輪左右後按「結束並看報告」。
 4. **加到手機主畫面**
    - iPhone（Safari）：分享按鈕 →「加入主畫面」

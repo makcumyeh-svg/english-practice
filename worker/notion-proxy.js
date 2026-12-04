@@ -6,6 +6,7 @@
  *   SESSIONS_DB    「英文練習紀錄」資料庫 ID
  *   NOTES_DB       「英文筆記本」資料庫 ID
  *   APP_SECRET     自訂的 APP 密碼（Secret），APP 設定頁要填一樣的
+ *   GEMINI_KEY     Google Gemini API 金鑰（Secret）；設了之後各裝置只要輸入 APP 密碼
  *   ALLOWED_ORIGIN （選填）你的 APP 網址，例如 https://你的帳號.github.io ；不填則允許任何網址（仍需密碼）
  */
 const NOTION = 'https://api.notion.com/v1';
@@ -26,7 +27,10 @@ export default {
 
       if (parts[0] === 'ping') {
         const [a, b] = await Promise.all([n('GET', `/databases/${env.SESSIONS_DB}`), n('GET', `/databases/${env.NOTES_DB}`)]);
-        return json({ ok: true, sessionsDb: plain(a.title), notesDb: plain(b.title) }, 200, cors);
+        return json({ ok: true, sessionsDb: plain(a.title), notesDb: plain(b.title), gemini: !!env.GEMINI_KEY }, 200, cors);
+      }
+      if (parts[0] === 'gemini' && request.method === 'POST') {
+        return gemini(env, parts[1], body, cors);
       }
       if (parts[0] === 'sessions') {
         if (request.method === 'GET' && !parts[1]) return json(await listSessions(n, env), 200, cors);
@@ -44,6 +48,18 @@ export default {
     }
   },
 };
+
+// ---------- Gemini 轉送（金鑰只放在 Cloudflare，各裝置不用再填） ----------
+async function gemini(env, model, body, cors) {
+  if (!env.GEMINI_KEY) return json({ error: { message: '中繼站尚未設定 GEMINI_KEY' } }, 400, cors);
+  if (!/^[\w.-]{1,80}$/.test(model || '')) return json({ error: { message: '模型名稱不正確' } }, 400, cors);
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
+    body: JSON.stringify(body),
+  });
+  return new Response(await res.text(), { status: res.status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } });
+}
 
 // ---------- 共用 ----------
 function corsHeaders(request, env) {
@@ -148,6 +164,9 @@ function sessionSummary(p) {
     level: pr['程度']?.select?.name || '',
     score: pr['分數']?.number ?? null,
     mistakes: pr['錯誤數']?.number ?? null,
+    words: pr['總字數']?.number ?? null,
+    uniqueWords: pr['不同單字']?.number ?? null,
+    newWords: pr['新單字數']?.number ?? null,
     url: p.url,
   };
 }
@@ -171,6 +190,11 @@ function sessionBlocks(s) {
   const blocks = [];
   blocks.push(h2('結束報告'));
   blocks.push(richPara([['程度：', true], [r.cefr || '-'], ['　分數：', true], [`${r.fluency_score ?? '-'}/10`], ['　時間：', true], [`${s.minutes} 分鐘`]]));
+  if (s.wordStats) {
+    const w = s.wordStats;
+    blocks.push(richPara([['單字：', true], [`總共說了 ${w.total} 個字，用了 ${w.unique} 個不同單字，新單字 ${w.newCount} 個`]]));
+    if (w.newCount) blocks.push(para(`🆕 新單字：${w.newWords.join(', ')}`));
+  }
   if (r.summary_zh) blocks.push(para(r.summary_zh));
   if (r.strengths_zh?.length) { blocks.push(para('👍 做得好')); r.strengths_zh.forEach((t) => blocks.push(bullet(t))); }
   if (r.corrections?.length) {
@@ -211,6 +235,13 @@ async function createSession(n, env, s) {
     '錯誤數': { number: mistakes },
     '本機ID': { rich_text: rt(s.id) },
   };
+  const w = s.wordStats;
+  if (w) {
+    props['總字數'] = { number: w.total };
+    props['不同單字'] = { number: w.unique };
+    props['新單字數'] = { number: w.newCount };
+    props['新單字'] = { rich_text: rt((w.newWords || []).join(', ')) };
+  }
   if (r.cefr) props['程度'] = { select: { name: r.cefr } };
   if (typeof r.fluency_score === 'number') props['分數'] = { number: r.fluency_score };
 
