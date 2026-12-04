@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2f6fed">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="英文口說">
+  <title>英文口說練習</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="page-title">練習</h1>
+    <span id="sync-status" class="sync" title="Notion 同步狀態"></span>
+  </header>
+
+  <main>
+    <!-- 練習：選情境 -->
+    <section id="view-practice" class="view active">
+      <div id="setup-hint" class="card warn hidden">
+        還沒設定 Gemini 金鑰。請先到「設定」貼上金鑰。
+      </div>
+      <div id="level-card" class="card"></div>
+      <div class="card">
+        <h2>自訂情境</h2>
+        <textarea id="custom-scenario" rows="3" placeholder="例如：我要跟韓國原廠的業務說明交期延誤，請他們幫忙提前出貨"></textarea>
+        <button id="btn-custom" class="primary">用這個情境開始</button>
+      </div>
+      <div id="scenario-list"></div>
+    </section>
+
+    <!-- 對話中 -->
+    <section id="view-chat" class="view">
+      <div class="chat-head">
+        <div>
+          <div id="chat-scenario" class="chat-scn"></div>
+          <div id="chat-timer" class="muted small">00:00</div>
+        </div>
+        <button id="btn-end" class="danger small-btn">結束並看報告</button>
+      </div>
+      <div id="chat-log" class="chat-log" aria-live="polite"></div>
+      <div id="interim" class="interim"></div>
+      <div class="chat-controls">
+        <button id="btn-help" class="pill" title="用中文說出想表達的意思">中文求助</button>
+        <button id="btn-mic" class="mic" aria-label="按一下開始說話">
+          <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
+        </button>
+        <button id="btn-keyboard" class="pill" title="改用打字">打字</button>
+      </div>
+      <form id="type-form" class="type-form hidden">
+        <input id="type-input" autocomplete="off" placeholder="Type in English…">
+        <button class="primary">送出</button>
+      </form>
+    </section>
+
+    <!-- 報告 -->
+    <section id="view-report" class="view">
+      <div id="report-body"></div>
+      <button id="btn-report-done" class="primary wide">回到練習</button>
+    </section>
+
+    <!-- 紀錄 -->
+    <section id="view-history" class="view">
+      <div id="history-list"></div>
+    </section>
+
+    <!-- 單一紀錄 -->
+    <section id="view-session" class="view">
+      <button id="btn-back-history" class="link">← 回到紀錄</button>
+      <div id="session-body"></div>
+    </section>
+
+    <!-- 筆記本 -->
+    <section id="view-notes" class="view">
+      <div class="row gap">
+        <button id="btn-review" class="primary">開始複習</button>
+        <input id="note-filter" placeholder="搜尋…">
+      </div>
+      <div id="review-box" class="card hidden"></div>
+      <div id="notes-list"></div>
+    </section>
+
+    <!-- 統計 -->
+    <section id="view-stats" class="view">
+      <div id="stats-body"></div>
+    </section>
+
+    <!-- 設定 -->
+    <section id="view-settings" class="view">
+      <div class="card">
+        <h2>Gemini AI</h2>
+        <label>API 金鑰<input id="set-key" type="password" autocomplete="off" placeholder="AIza…"></label>
+        <label>模型<input id="set-model" placeholder="gemini-2.5-flash"></label>
+        <div class="row gap">
+          <button id="btn-test-gemini">測試連線</button>
+          <span id="gemini-status" class="muted small"></span>
+        </div>
+      </div>
+      <div class="card">
+        <h2>語音</h2>
+        <label>AI 聲音<select id="set-voice"></select></label>
+        <label>語速 <span id="rate-val"></span><input id="set-rate" type="range" min="0.6" max="1.3" step="0.05"></label>
+        <label class="check"><input id="set-autosend" type="checkbox"> 說完自動送出</label>
+        <button id="btn-test-voice">試聽</button>
+      </div>
+      <div class="card">
+        <h2>Notion 同步</h2>
+        <p class="muted small">填入 Cloudflare Worker 網址與你設定的 APP 密碼。設定方式見 README。</p>
+        <label>中繼站網址<input id="set-proxy" placeholder="https://english-notion.xxx.workers.dev"></label>
+        <label>APP 密碼<input id="set-secret" type="password" autocomplete="off"></label>
+        <div class="row gap">
+          <button id="btn-test-notion">測試連線</button>
+          <span id="notion-status" class="muted small"></span>
+        </div>
+      </div>
+      <div class="card">
+        <h2>程度</h2>
+        <p class="muted small">目前程度由 AI 自動判斷；也可手動調整。</p>
+        <select id="set-level">
+          <option value="">尚未評估</option>
+          <option>A2</option><option>B1</option><option>B2</option><option>C1</option><option>C2</option>
+        </select>
+      </div>
+      <div class="card">
+        <h2>備份</h2>
+        <div class="row gap">
+          <button id="btn-export">匯出備份</button>
+          <label class="btn-like">匯入備份<input id="file-import" type="file" accept="application/json" hidden></label>
+        </div>
+      </div>
+      <button id="btn-save-settings" class="primary wide">儲存設定</button>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button data-view="practice" class="active"><span>🎙️</span>練習</button>
+    <button data-view="history"><span>🗂️</span>紀錄</button>
+    <button data-view="notes"><span>📒</span>筆記本</button>
+    <button data-view="stats"><span>📈</span>統計</button>
+    <button data-view="settings"><span>⚙️</span>設定</button>
+  </nav>
+
+  <div id="toast" class="toast hidden"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
