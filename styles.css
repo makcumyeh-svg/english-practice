@@ -269,6 +269,23 @@ main:has(#view-chat.active) { padding-bottom: 68px; overflow: hidden; }
 .demo-para.now .bubble { border-color: var(--primary); background: var(--primary-soft); }
 .demo-para .zh { display: none; margin-top: 6px; font-size: 14px; color: var(--muted); }
 .show-zh .demo-para .zh { display: block; }
+/* 公司簡介投影片 */
+.slide-panel { flex: none; margin-bottom: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: var(--shadow); }
+.slide-canvas-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: min(32dvh, 420px); display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 8px; }
+@media (min-width: 900px) and (min-height: 700px) { .slide-canvas-wrap { max-height: 44dvh; } }
+.slide-canvas-wrap canvas { display: block; }
+.slide-msg { position: absolute; color: var(--muted); font-size: 14px; }
+.slide-bar { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 4px; }
+.slide-bar button { padding: 4px 16px; min-height: 34px; }
+.slide-count { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; min-width: 64px; text-align: center; }
+/* 有投影片時人物縮小 */
+#view-chat.with-slides .avatar-stage { padding: 4px 10px; justify-content: flex-start; }
+#view-chat.with-slides .avatar-wrap { width: 52px; height: 52px; }
+#view-chat.with-slides .avatar-title { display: none; }
+#view-chat.with-slides .avatar-name { font-size: 15px; }
+#view-chat.with-slides .avatar-status { margin-top: 0; }
+#view-chat.with-slides .chat-log { min-height: 80px; }
+.slide-tag { font-size: 11px; opacity: .75; margin-bottom: 2px; }
 .phase-sep { text-align: center; color: var(--muted); font-size: 13px; margin: 12px 0; }
 #btn-present-done { margin: 2px 0 4px; }
 button.outline-danger { color: var(--danger); border-color: var(--danger); background: var(--card); }

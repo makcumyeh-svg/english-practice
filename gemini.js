@@ -104,6 +104,7 @@ CORRECTIONS (shown silently on screen)
 ${scenario.presentation ? `PRESENTATION MODE
 - Messages before [END OF PRESENTATION] are parts of the learner's presentation; you will not be asked to reply to them individually.
 - For the turn that contains [END OF PRESENTATION], "corrections" must be empty (the presentation is evaluated later).
+- The learner presents with the company's slide deck on screen; a [Slide N] tag shows which slide they were on. You may refer to a slide ("On slide 5 you mentioned…") but never say "[Slide N]" literally.
 ` : ''}${scenario.material ? `BACKGROUND MATERIAL about the learner's company (you have read it before the meeting; use it to ask informed, specific questions and to probe anything the learner states inaccurately or leaves out; never quote it at length or mention that you were given a document):
 """
 ${scenario.material}
@@ -117,7 +118,7 @@ function toContents(history) {
   // history: [{role:'user'|'ai', text, zh?}]
   return history.map((m) => ({
     role: m.role === 'ai' ? 'model' : 'user',
-    parts: [{ text: m.zh ? `[ZH-HELP] ${m.text}` : m.text }],
+    parts: [{ text: m.zh ? `[ZH-HELP] ${m.text}` : m.slide ? `[Slide ${m.slide}] ${m.text}` : m.text }],
   }));
 }
 
@@ -149,7 +150,7 @@ const PRESENTATION_SCHEMA = S('OBJECT', {
 
 export async function makeReport(settings, scenario, history) {
   const transcript = history
-    .map((m) => (m.hidden ? `--- ${m.text} ---` : `${m.role === 'ai' ? 'Partner' : 'Learner'}${m.zh ? ' (asked in Chinese)' : ''}: ${m.text}`))
+    .map((m) => (m.hidden ? `--- ${m.text} ---` : `${m.role === 'ai' ? 'Partner' : 'Learner'}${m.zh ? ' (asked in Chinese)' : ''}${m.slide ? ` [on slide ${m.slide}]` : ''}: ${m.text}`))
     .join('\n');
   const pres = !!scenario.presentation;
   const schema = pres

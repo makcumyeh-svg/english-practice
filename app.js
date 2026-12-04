@@ -4,6 +4,7 @@ import * as speech from './speech.js';
 import * as db from './db.js';
 import * as notion from './notion.js';
 import * as avatar from './avatar.js';
+import * as slides from './slides.js';
 
 // ---------- 小工具 ----------
 const $ = (sel) => document.querySelector(sel);
@@ -193,6 +194,7 @@ async function startChat(scenario) {
   current = 'practice'; // 避免 show() 跳出離開確認
   show('chat');
   chat.avatar = avatar.mount($('#avatar-stage'), character);
+  setSlides(!!scenario.presentation);
   $('#btn-present-done').classList.toggle('hidden', chat.phase !== 'presenting');
   $('#btn-present-done').disabled = true;
   $('#chat-scenario').textContent = scenario.id === 'custom' ? `自訂：${scenario.desc}` : scenario.name;
@@ -216,7 +218,19 @@ function abandonChat() {
   if (chat.demo) chat.demo.token++; // 停止示範播放
   speech.stopListening();
   speech.stopSpeaking();
+  setSlides(false);
   chat = null;
+}
+
+// 報告時顯示公司簡介投影片
+let slideView = null;
+function setSlides(on) {
+  slideView?.destroy();
+  slideView = null;
+  if (chat) chat.slides = null;
+  $('#slide-panel').classList.toggle('hidden', !on);
+  $('#view-chat').classList.toggle('with-slides', on);
+  if (on && chat) chat.slides = slideView = slides.mount($('#slide-panel'));
 }
 
 // ---------- AI 示範公司簡介 ----------
@@ -246,6 +260,7 @@ async function startDemo(key, regenerate = false) {
   current = 'practice';
   show('chat');
   chat.avatar = avatar.mount($('#avatar-stage'), character);
+  setSlides(false);
   chat.avatar.setState('thinking');
   $('#chat-scenario').textContent = chat.scenario.name;
   $('#chat-timer').textContent = '示範模式';
@@ -368,7 +383,7 @@ function addMessage(m) {
   const log = $('#chat-log');
   const el = document.createElement('div');
   el.className = `msg ${m.role === 'ai' ? 'ai' : 'me'}${m.zh ? ' zh' : ''}`;
-  el.innerHTML = `<div class="bubble">${esc(m.text)}</div>`;
+  el.innerHTML = `${m.slide ? `<div class="slide-tag">第 ${m.slide} 頁</div>` : ''}<div class="bubble">${esc(m.text)}</div>`;
   if (m.role === 'ai') {
     const tools = document.createElement('div');
     tools.className = 'tools';
@@ -455,6 +470,8 @@ async function sendUser(text, zh = false) {
   text = text.trim();
   if (!chat || !text) return;
   const m = { role: 'user', text, zh };
+  // 報告階段記下這段是講哪一頁
+  if (chat.phase === 'presenting' && !zh && chat.slides?.total) m.slide = chat.slides.page;
   chat.history.push(m);
   const el = addMessage(m);
   Object.defineProperty(m, 'el', { value: el, enumerable: false }); // 不存進資料庫
@@ -462,7 +479,13 @@ async function sendUser(text, zh = false) {
   // 報告階段：AI 只聽不回（中文求助除外）
   if (chat.phase === 'presenting' && !zh) {
     $('#btn-present-done').disabled = false;
-    $('#interim').textContent = '繼續按麥克風說下一段，講完按「報告完畢」';
+    const s = chat.slides;
+    if (s?.total && s.page < s.total) {
+      s.next(); // 講完一段 → 自動換下一頁
+      $('#interim').textContent = `已換到第 ${s.page} 頁，按麥克風繼續；講錯頁可按 ◀ ▶`;
+    } else {
+      $('#interim').textContent = s?.total ? '最後一頁了，講完請按「報告完畢」' : '繼續按麥克風說下一段，講完按「報告完畢」';
+    }
     chat.avatar?.setState('idle');
     return;
   }
@@ -597,7 +620,7 @@ async function endWithReport() {
       endedAt: endedAt.toISOString(),
       minutes: Math.max(1, Math.round((endedAt - c.startedAt) / 60000)),
       levelBefore: settings.level,
-      history: c.history.map(({ role, text, zh, corrections, help, hidden }) => ({ role, text, zh, corrections, help, hidden })),
+      history: c.history.map(({ role, text, zh, corrections, help, hidden, slide }) => ({ role, text, zh, corrections, help, hidden, slide })),
       report,
       wordStats,
     };
